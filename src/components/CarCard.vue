@@ -1,9 +1,9 @@
 <script setup>
-// Карточка в гараже: нажатие — просмотр; снизу кнопки «в избранное» и «изменить».
+// Карточка в гараже: нажатие — просмотр; снизу кнопки −/+ (одинаковые машинки), «в избранное» и «изменить».
 // Избранная карточка — с радужной рамкой и бликом по фото.
 import { computed } from 'vue';
-import { Images, Star, Pencil } from 'lucide-vue-next';
-import { imageUrl, toggleFavorite } from '../collection.js';
+import { Images, Star, Pencil, Plus, Minus } from 'lucide-vue-next';
+import { imageUrl, toggleFavorite, changeQuantity } from '../collection.js';
 import { openSheet } from '../composables/sheets.js';
 import { toast } from '../composables/toast.js';
 import { formatPrice, PLACEHOLDER_IMAGE } from '../composables/format.js';
@@ -28,13 +28,20 @@ function onFavorite() {
       <div class="card-body">
         <h3>{{ car.name || 'Без названия' }}</h3>
         <div class="card-tags">
-          <span v-if="car.modelYear" class="tag tag-blue">{{ car.modelYear }}</span>
+          <span class="tag tag-qty" :title="`В коллекции: ${car.quantity}`">{{ car.quantity }}</span>
+          <span v-if="car.modelYear" class="tag tag-red">{{ car.modelYear }}</span>
           <span v-if="car.price" class="tag">{{ formatPrice(car.price) }}</span>
         </div>
       </div>
     </button>
 
     <div class="card-actions">
+      <button v-if="car.quantity > 1" class="card-action" aria-label="Убрать одну" @click="changeQuantity(car, -1)">
+        <Minus />
+      </button>
+      <button class="card-action" aria-label="Добавить ещё одну такую" @click="changeQuantity(car, 1)">
+        <Plus />
+      </button>
       <button
         class="card-action"
         :class="{ 'star-on': car.favorite }"
@@ -65,7 +72,7 @@ function onFavorite() {
 .card.holo::before { inset: -1px; }
 @media (hover: hover) {
   .card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(0, 0, 0, .35); }
-  .card:not(.holo):hover { border-color: var(--accent); }
+  .card:not(.holo):hover { border-color: rgba(252, 238, 10, .6); }
 }
 
 .card-main {
@@ -123,14 +130,14 @@ function onFavorite() {
 
 /* полоска кнопок, как у Hot Wheels: сегменты в скруглённой рамке */
 .card-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
   margin: 0 12px 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
   overflow: hidden;
 }
 .card-action {
+  flex: 1;
   display: grid;
   place-items: center;
   height: 34px;

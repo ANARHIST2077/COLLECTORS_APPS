@@ -3,7 +3,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import Sortable from 'sortablejs';
 import { ImagePlus, X } from 'lucide-vue-next';
-import { safeParseInt } from '../core/car.js';
+import { safeParseInt, normalizeQuantity } from '../core/car.js';
 import { collection, addCar, updateCar, filesToImages, imageUrl } from '../collection.js';
 import { closeSheet } from '../composables/sheets.js';
 import { toast } from '../composables/toast.js';
@@ -16,7 +16,8 @@ const form = reactive({
   name: car.value?.name ?? '',
   realYear: car.value?.realYear ?? '',
   modelYear: car.value?.modelYear ?? '',
-  price: car.value?.price ?? ''
+  price: car.value?.price ?? '',
+  quantity: car.value?.quantity ?? 1
 });
 const images = ref([...(car.value?.images ?? [])]);
 const loadingPhotos = ref(false);
@@ -48,7 +49,8 @@ function save() {
     name,
     realYear: safeParseInt(form.realYear),
     modelYear: safeParseInt(form.modelYear),
-    price: safeParseInt(form.price)
+    price: safeParseInt(form.price),
+    quantity: normalizeQuantity(form.quantity)
   };
   if (car.value) updateCar(car.value, fields, [...images.value]);
   else addCar(fields, [...images.value]);
@@ -110,10 +112,16 @@ onBeforeUnmount(() => sortable?.destroy());
       </label>
     </div>
 
-    <label class="field">
-      <span>Стоимость, ₽</span>
-      <input v-model="form.price" class="input" type="number" inputmode="numeric" placeholder="0" />
-    </label>
+    <div class="row">
+      <label class="field">
+        <span>Стоимость за штуку, ₽</span>
+        <input v-model="form.price" class="input" type="number" inputmode="numeric" placeholder="0" />
+      </label>
+      <label class="field">
+        <span>Количество</span>
+        <input v-model="form.quantity" class="input" type="number" inputmode="numeric" min="1" placeholder="1" />
+      </label>
+    </div>
 
     <div class="field">
       <span>Фото <em v-if="images.length > 1">— перетащите, чтобы поменять порядок, первое — обложка</em></span>
@@ -162,6 +170,7 @@ em { font-style: normal; color: var(--faint); font-weight: 500; }
   padding: 2px 6px;
   border-radius: 6px;
   background: var(--accent);
+  color: var(--on-accent);
   font-size: 10.5px;
   font-weight: 700;
 }

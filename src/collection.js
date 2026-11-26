@@ -1,7 +1,7 @@
 // Коллекция в памяти + все действия с ней (добавить, изменить, удалить, импорт, экспорт).
 // Интерфейс только вызывает эти функции, сам с хранилищем не работает.
 import { reactive } from 'vue';
-import { SCHEMA_VERSION, createCar, fromStored, normalizeCar, touch } from './core/car.js';
+import { SCHEMA_VERSION, createCar, fromStored, normalizeCar, normalizeQuantity, touch } from './core/car.js';
 import { migrateV1 } from './core/migrate.js';
 import { isUrl } from './core/images.js';
 import { storage } from './storage/index.js';
@@ -17,6 +17,15 @@ let loadFailed = false;
 // Машинки без удалённых
 export function activeCars() {
   return collection.cars.filter(c => !c.deleted);
+}
+
+// Сколько машинок физически (с учётом одинаковых) и сколько они стоят
+export function countOf(cars) {
+  return cars.reduce((sum, c) => sum + (c.quantity ?? 1), 0);
+}
+
+export function valueOf(cars) {
+  return cars.reduce((sum, c) => sum + (c.price ?? 0) * (c.quantity ?? 1), 0);
 }
 
 export function saveCollection() {
@@ -117,6 +126,13 @@ export function updateCar(car, fields, images) {
   saveCollection();
 }
 
+// +1 / −1 одинаковая машинка (меньше одной не бывает — для этого есть удаление)
+export function changeQuantity(car, delta) {
+  car.quantity = normalizeQuantity((car.quantity ?? 1) + delta);
+  touch(car);
+  saveCollection();
+}
+
 export function toggleFavorite(car) {
   car.favorite = !car.favorite;
   touch(car);
@@ -153,6 +169,7 @@ export async function importCollection(file) {
   for (const rawCar of importedCars) {
     const car = createCar(normalizeCar(rawCar));
     car.favorite = rawCar.favorite === true;
+    car.quantity = normalizeQuantity(rawCar.quantity);
     for (const base64 of rawCar.imagesBase64 || []) {
       const name = await storage.storeImage(base64);
       if (name) car.images.push(name);

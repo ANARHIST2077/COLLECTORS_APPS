@@ -1,8 +1,8 @@
 <script setup>
 // Просмотр машинки: фото листаются пальцем (на ПК — стрелками), детали, кнопки «Изменить» и «Удалить»
 import { ref, computed } from 'vue';
-import { ChevronLeft, ChevronRight, Pencil, Trash2, Star } from 'lucide-vue-next';
-import { collection, imageUrl, toggleFavorite } from '../collection.js';
+import { ChevronLeft, ChevronRight, Pencil, Trash2, Star, Plus, Minus } from 'lucide-vue-next';
+import { collection, imageUrl, toggleFavorite, changeQuantity } from '../collection.js';
 import { openSheet } from '../composables/sheets.js';
 import { formatPrice, formatDate, PLACEHOLDER_IMAGE } from '../composables/format.js';
 
@@ -59,6 +59,15 @@ function go(i) {
       <div><dt>Год реальной машины</dt><dd>{{ car.realYear ?? '—' }}</dd></div>
       <div><dt>Стоимость</dt><dd>{{ formatPrice(car.price) }}</dd></div>
       <div><dt>Добавлена</dt><dd>{{ formatDate(car.createdAt) }}</dd></div>
+      <div class="qty">
+        <dt>Количество</dt>
+        <dd>
+          <button class="qty-btn" :disabled="car.quantity <= 1" aria-label="Убрать одну" @click="changeQuantity(car, -1)"><Minus /></button>
+          <span class="qty-value">{{ car.quantity }}</span>
+          <button class="qty-btn" aria-label="Добавить ещё одну такую" @click="changeQuantity(car, 1)"><Plus /></button>
+        </dd>
+      </div>
+      <div><dt>Стоимость всех</dt><dd>{{ formatPrice(car.price === null ? null : car.price * car.quantity) }}</dd></div>
     </dl>
 
     <div class="actions">
@@ -132,6 +141,21 @@ h2 {
 .facts div { padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
 .facts dt { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .facts dd { margin: 0; font-weight: 700; font-size: 16px; }
+.qty dd { display: flex; align-items: center; gap: 10px; }
+.qty-value { min-width: 28px; height: 28px; display: grid; place-items: center; border-radius: 14px; background: var(--red-deep); color: #fff; font-size: 14px; }
+.qty-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  transition: background .2s, opacity .2s;
+}
+.qty-btn:hover { background: var(--surface-3); }
+.qty-btn:disabled { opacity: .3; pointer-events: none; }
+.qty-btn svg { width: 16px; height: 16px; }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 </style>

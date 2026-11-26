@@ -26,13 +26,14 @@ function nowIso() {
 }
 
 // Новая машинка: свой UUID и даты — чтобы при синхронизации устройств не было конфликтов id
-export function createCar({ name = null, realYear = null, modelYear = null, price = null } = {}, now = nowIso()) {
+export function createCar({ name = null, realYear = null, modelYear = null, price = null, quantity = 1 } = {}, now = nowIso()) {
   return {
     id: crypto.randomUUID(),
     name,
     realYear,
     modelYear,
     price,
+    quantity, // сколько одинаковых машинок в коллекции (не меньше 1)
     images: [], // имена файлов в папке images (или ссылки, которые не удалось сохранить)
     favorite: false, // избранная — в гараже выделяется радужной рамкой
     createdAt: now,
@@ -41,13 +42,18 @@ export function createCar({ name = null, realYear = null, modelYear = null, pric
   };
 }
 
+export function normalizeQuantity(value) {
+  return Math.max(1, safeParseInt(value) ?? 1);
+}
+
 // Машинка из collection.json
 export function fromStored(raw) {
   const car = createCar({
     name: raw.name ?? null,
     realYear: safeParseInt(raw.realYear),
     modelYear: safeParseInt(raw.modelYear),
-    price: safeParseInt(raw.price)
+    price: safeParseInt(raw.price),
+    quantity: normalizeQuantity(raw.quantity)
   });
   if (typeof raw.id === 'string' && raw.id) car.id = raw.id;
   car.images = Array.isArray(raw.images) ? raw.images.filter(i => typeof i === 'string') : [];

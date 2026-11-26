@@ -1,18 +1,20 @@
 <script setup>
 // Статистика коллекции: главные числа, распределение по годам модели, самые дорогие
 import { computed } from 'vue';
-import { activeCars, imageUrl } from '../collection.js';
+import { activeCars, imageUrl, countOf, valueOf } from '../collection.js';
 import { openSheet } from '../composables/sheets.js';
 import { carsCount, formatPrice, PLACEHOLDER_IMAGE } from '../composables/format.js';
 
 const cars = computed(() => activeCars());
 const priced = computed(() => cars.value.filter(c => c.price !== null));
-const total = computed(() => priced.value.reduce((s, c) => s + c.price, 0));
-const average = computed(() => priced.value.length ? Math.round(total.value / priced.value.length) : null);
+// машинки и стоимость — с учётом одинаковых; средняя цена — за одну штуку
+const total = computed(() => valueOf(priced.value));
+const average = computed(() => priced.value.length ? Math.round(total.value / countOf(priced.value)) : null);
 const withoutPhoto = computed(() => cars.value.filter(c => !c.images.length).length);
 
 const tiles = computed(() => [
-  { label: 'Машинок', value: cars.value.length },
+  { label: 'Машинок', value: countOf(cars.value) },
+  { label: 'Моделей', value: cars.value.length },
   { label: 'Общая стоимость', value: formatPrice(total.value) },
   { label: 'Средняя цена', value: formatPrice(average.value) },
   { label: 'Избранных', value: cars.value.filter(c => c.favorite).length },
@@ -24,7 +26,7 @@ const byYear = computed(() => {
   const map = new Map();
   for (const c of cars.value) {
     const key = c.modelYear ?? 'Без года';
-    map.set(key, (map.get(key) ?? 0) + 1);
+    map.set(key, (map.get(key) ?? 0) + (c.quantity ?? 1));
   }
   const rows = [...map.entries()].sort(([a], [b]) => (a === 'Без года') - (b === 'Без года') || b - a);
   const max = Math.max(1, ...rows.map(([, n]) => n));

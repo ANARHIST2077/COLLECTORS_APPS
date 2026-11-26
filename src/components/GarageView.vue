@@ -4,7 +4,7 @@ import { ref, computed, watch } from 'vue';
 import { Search, X, ArrowDownUp, CalendarDays, ChevronDown, PackageOpen } from 'lucide-vue-next';
 import AppLogo from './AppLogo.vue';
 import CarCard from './CarCard.vue';
-import { collection, activeCars } from '../collection.js';
+import { collection, activeCars, countOf, valueOf } from '../collection.js';
 import { carsCount, formatPrice } from '../composables/format.js';
 
 const SORTS = {
@@ -70,7 +70,7 @@ const visible = computed(() => {
   return [...list].sort((a, b) => (b.favorite - a.favorite) || compare(a, b));
 });
 
-const total = computed(() => visible.value.reduce((sum, c) => sum + (c.price ?? 0), 0));
+const total = computed(() => valueOf(visible.value));
 const isFiltered = computed(() => !!query.value.trim() || !!year.value || mode.value === 'favorites');
 
 // вкладка «По годам»: группы по году модели, новые сверху
@@ -90,7 +90,6 @@ const groups = computed(() => {
 <template>
   <div class="garage">
     <header class="garage-head">
-      <h1>Мой гараж</h1>
       <AppLogo />
     </header>
 
@@ -133,8 +132,8 @@ const groups = computed(() => {
     </div>
 
     <p class="summary">
-      <strong>{{ carsCount(visible.length) }}</strong>
-      <template v-if="isFiltered"> из {{ allCars.length }}</template>
+      <strong>{{ carsCount(countOf(visible)) }}</strong>
+      <template v-if="isFiltered"> из {{ countOf(allCars) }}</template>
       · {{ formatPrice(total) }}
     </p>
 
@@ -152,7 +151,7 @@ const groups = computed(() => {
 
       <div v-else key="years" class="year-groups">
         <section v-for="g in groups" :key="g.key">
-          <h2 class="year-title">{{ g.title }} <span>{{ carsCount(g.cars.length) }}</span></h2>
+          <h2 class="year-title">{{ g.title }} <span>{{ carsCount(countOf(g.cars)) }}</span></h2>
           <TransitionGroup name="grid" tag="div" class="grid">
             <CarCard v-for="car in g.cars" :key="car.id" :car="car" />
           </TransitionGroup>
@@ -163,23 +162,13 @@ const groups = computed(() => {
 </template>
 
 <style scoped>
-/* заголовок в одну строку, логотип справа — как у Hot Wheels */
+/* шапка — только логотип */
 .garage-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   margin: 6px 0 18px;
 }
-.garage-head h1 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(24px, 7vw, 40px);
-  line-height: 1;
-  white-space: nowrap;
-  text-transform: uppercase;
-  letter-spacing: .01em;
-}
+.garage-head :deep(.logo) { width: min(240px, 62vw); }
 
 /* ====== Вкладки с плавающей подложкой ====== */
 .segmented {
@@ -213,7 +202,7 @@ const groups = computed(() => {
   font-size: 14px;
   transition: color .25s;
 }
-.segmented button.active { color: #fff; }
+.segmented button.active { color: var(--on-accent); }
 
 /* ====== Чипсы ====== */
 .chips { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
@@ -232,7 +221,7 @@ const groups = computed(() => {
   font-weight: 600;
   transition: border-color .2s, background .2s;
 }
-.chip.active { border-color: var(--accent); background: rgba(242, 84, 27, .12); }
+.chip.active { border-color: var(--accent); background: rgba(252, 238, 10, .1); }
 .chip svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
 .chip select {
   appearance: none;

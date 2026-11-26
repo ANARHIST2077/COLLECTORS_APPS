@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
   transition: color .2s;
 }
 .nav-item svg { width: 24px; height: 24px; transition: transform .25s var(--ease); }
-.nav-item.active { color: var(--accent-hot); }
+.nav-item.active { color: var(--accent); }
 .nav-item.active svg { transform: translateY(-2px) scale(1.08); }
 
 /* ====== Кнопка «+» ====== */
@@ -163,9 +163,9 @@ onBeforeUnmount(() => {
   height: 60px;
   border: none;
   border-radius: 50%;
-  color: #fff;
-  background: linear-gradient(135deg, var(--accent), var(--flame));
-  box-shadow: 0 8px 24px rgba(242, 84, 27, .45);
+  color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent), var(--accent-hot));
+  box-shadow: 0 8px 24px rgba(252, 238, 10, .28);
   transition: transform .2s var(--ease);
 }
 .fab:hover { transform: scale(1.06) rotate(90deg); }
