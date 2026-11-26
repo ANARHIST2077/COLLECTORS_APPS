@@ -17,7 +17,8 @@ const form = reactive({
   realYear: car.value?.realYear ?? '',
   modelYear: car.value?.modelYear ?? '',
   price: car.value?.price ?? '',
-  quantity: car.value?.quantity ?? 1
+  quantity: car.value?.quantity ?? 1,
+  brandId: car.value?.brandId ?? ''
 });
 const images = ref([...(car.value?.images ?? [])]);
 const loadingPhotos = ref(false);
@@ -50,7 +51,8 @@ function save() {
     realYear: safeParseInt(form.realYear),
     modelYear: safeParseInt(form.modelYear),
     price: safeParseInt(form.price),
-    quantity: normalizeQuantity(form.quantity)
+    quantity: normalizeQuantity(form.quantity),
+    brandId: collection.brands.some(b => b.id === form.brandId) ? form.brandId : null
   };
   if (car.value) updateCar(car.value, fields, [...images.value]);
   else addCar(fields, [...images.value]);
@@ -99,6 +101,15 @@ onBeforeUnmount(() => sortable?.destroy());
         @input="nameError = false"
       />
       <small v-if="nameError" class="error">Введите название</small>
+    </label>
+
+    <label class="field">
+      <span>Производитель</span>
+      <select v-model="form.brandId" class="input select">
+        <option value="">Не указан</option>
+        <option v-for="b in collection.brands" :key="b.id" :value="b.id">{{ b.name }} ({{ b.short }})</option>
+      </select>
+      <small v-if="!collection.brands.length" class="hint">Список производителей заводится в Настройках</small>
     </label>
 
     <div class="row">
@@ -152,6 +163,14 @@ h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 24px; text-tr
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .input.invalid { border-color: var(--danger); }
 .error { color: var(--danger); font-size: 12.5px; }
+.hint { color: var(--faint); font-size: 12.5px; }
+.select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 40px;
+  background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239b9ba8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 14px center;
+}
+.select option { background: var(--surface-2); }
 em { font-style: normal; color: var(--faint); font-weight: 500; }
 
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }

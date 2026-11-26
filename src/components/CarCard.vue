@@ -3,13 +3,14 @@
 // Избранная карточка — с радужной рамкой и бликом по фото.
 import { computed } from 'vue';
 import { Images, Star, Pencil, Plus, Minus } from 'lucide-vue-next';
-import { imageUrl, toggleFavorite, changeQuantity } from '../collection.js';
+import { imageUrl, toggleFavorite, changeQuantity, brandOf } from '../collection.js';
 import { openSheet } from '../composables/sheets.js';
 import { toast } from '../composables/toast.js';
 import { formatPrice, PLACEHOLDER_IMAGE } from '../composables/format.js';
 
 const props = defineProps({ car: { type: Object, required: true } });
 
+const brand = computed(() => brandOf(props.car));
 const cover = computed(() => props.car.images.length ? imageUrl(props.car.images[0]) : PLACEHOLDER_IMAGE);
 
 function onFavorite() {
@@ -30,6 +31,7 @@ function onFavorite() {
         <div class="card-tags">
           <span class="tag tag-qty" :title="`В коллекции: ${car.quantity}`">{{ car.quantity }}</span>
           <span v-if="car.modelYear" class="tag tag-red">{{ car.modelYear }}</span>
+          <span v-if="brand" class="tag tag-brand" :title="brand.name">{{ brand.short }}</span>
           <span v-if="car.price" class="tag">{{ formatPrice(car.price) }}</span>
         </div>
       </div>

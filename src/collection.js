@@ -2,13 +2,15 @@
 // Интерфейс только вызывает эти функции, сам с хранилищем не работает.
 import { reactive } from 'vue';
 import { SCHEMA_VERSION, createCar, fromStored, normalizeCar, normalizeQuantity, touch } from './core/car.js';
+import { createBrand, fromStoredBrand, normalizeShort } from './core/brand.js';
 import { migrateV1 } from './core/migrate.js';
 import { isUrl } from './core/images.js';
 import { storage } from './storage/index.js';
 
 // reactive — чтобы интерфейс сам обновлялся при изменениях
 export const collection = reactive({
-  cars: [] // вместе с удалёнными (deleted: true)
+  cars: [], // вместе с удалёнными (deleted: true)
+  brands: [] // производители: { id, name, short }
 });
 
 // Если коллекцию не удалось прочитать — не сохраняем, чтобы не затереть файл пустой
@@ -31,20 +33,24 @@ export function valueOf(cars) {
 export function saveCollection() {
   if (loadFailed) return;
   // копия без реактивных обёрток Vue — её можно передать в хранилище
-  const cars = JSON.parse(JSON.stringify(collection.cars));
-  storage.saveData({ schemaVersion: SCHEMA_VERSION, cars })
+  storage.saveData(snapshot())
     .catch(err => console.error('Ошибка сохранения данных:', err));
 }
 
-// Копия коллекции без реактивных обёрток (для отправки на сервер)
+// Копия коллекции без реактивных обёрток (для сохранения и отправки на сервер)
 export function snapshot() {
-  return { schemaVersion: SCHEMA_VERSION, cars: JSON.parse(JSON.stringify(collection.cars)) };
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    cars: JSON.parse(JSON.stringify(collection.cars)),
+    brands: JSON.parse(JSON.stringify(collection.brands))
+  };
 }
 
 // Заменить коллекцию версией с сервера; текущая перед этим сохраняется в collection.prev.json
-export async function replaceCollection(cars) {
+export async function replaceCollection(cars, brands = []) {
   await storage.saveCollectionBackup(snapshot());
   collection.cars = cars.map(fromStored);
+  collection.brands = brands.map(fromStoredBrand);
   saveCollection();
 }
 
@@ -77,6 +83,7 @@ export async function loadCollection() {
       await migrateLegacy(loaded.data);
     } else {
       collection.cars = (loaded.data.cars || []).map(fromStored);
+      collection.brands = (loaded.data.brands || []).map(fromStoredBrand);
     }
   } catch (err) {
     loadFailed = true;
@@ -146,11 +153,56 @@ export function deleteCar(car) {
   saveCollection();
 }
 
+// ====== Производители ======
+export function brandOf(car) {
+  return car.brandId ? collection.brands.find(b => b.id === car.brandId) ?? null : null;
+}
+
+export function addBrand({ name, short }) {
+  const brand = createBrand({ name, short });
+  collection.brands.push(brand);
+  saveCollection();
+  return brand;
+}
+
+export function updateBrand(brand, { name, short }) {
+  brand.name = name.trim();
+  brand.short = normalizeShort(short, brand.name);
+  saveCollection();
+}
+
+// Сколько машинок у производителя (чтобы предупредить перед удалением)
+export function brandUsage(brand) {
+  return activeCars().filter(c => c.brandId === brand.id).length;
+}
+
+// Удалить производителя; у его машинок поле становится пустым
+export function deleteBrand(brand) {
+  for (const car of collection.cars) {
+    if (car.brandId === brand.id) { car.brandId = null; touch(car); }
+  }
+  collection.brands = collection.brands.filter(b => b.id !== brand.id);
+  saveCollection();
+}
+
+// Производитель по названию из файла: найти такой же или завести новый
+function brandFromFile(raw) {
+  if (!raw?.name) return null;
+  const name = String(raw.name).trim();
+  const found = collection.brands.find(b => b.name.toLowerCase() === name.toLowerCase());
+  if (found) return found;
+  const brand = createBrand({ name, short: raw.short });
+  collection.brands.push(brand);
+  return brand;
+}
+
 // ====== Выгрузка и загрузка файлом (перенос между устройствами) ======
 export async function exportCollection() {
   const exportData = [];
   for (const car of activeCars()) {
     const carCopy = JSON.parse(JSON.stringify(car));
+    const brand = brandOf(car);
+    if (brand) carCopy.brand = { name: brand.name, short: brand.short }; // id на другом устройстве другой
     carCopy.imagesBase64 = [];
     for (const imgRef of car.images) {
       carCopy.imagesBase64.push(await storage.readImageAsDataUrl(imgRef));
@@ -170,6 +222,7 @@ export async function importCollection(file) {
     const car = createCar(normalizeCar(rawCar));
     car.favorite = rawCar.favorite === true;
     car.quantity = normalizeQuantity(rawCar.quantity);
+    car.brandId = brandFromFile(rawCar.brand)?.id ?? null;
     for (const base64 of rawCar.imagesBase64 || []) {
       const name = await storage.storeImage(base64);
       if (name) car.images.push(name);

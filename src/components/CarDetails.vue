@@ -2,7 +2,7 @@
 // Просмотр машинки: фото листаются пальцем (на ПК — стрелками), детали, кнопки «Изменить» и «Удалить»
 import { ref, computed } from 'vue';
 import { ChevronLeft, ChevronRight, Pencil, Trash2, Star, Plus, Minus } from 'lucide-vue-next';
-import { collection, imageUrl, toggleFavorite, changeQuantity } from '../collection.js';
+import { collection, imageUrl, toggleFavorite, changeQuantity, brandOf } from '../collection.js';
 import { openSheet } from '../composables/sheets.js';
 import { formatPrice, formatDate, PLACEHOLDER_IMAGE } from '../composables/format.js';
 
@@ -55,6 +55,7 @@ function go(i) {
     </div>
 
     <dl class="facts">
+      <div class="wide"><dt>Производитель</dt><dd>{{ brandOf(car)?.name ?? '—' }}</dd></div>
       <div><dt>Год модели</dt><dd>{{ car.modelYear ?? '—' }}</dd></div>
       <div><dt>Год реальной машины</dt><dd>{{ car.realYear ?? '—' }}</dd></div>
       <div><dt>Стоимость</dt><dd>{{ formatPrice(car.price) }}</dd></div>
@@ -139,6 +140,7 @@ h2 {
 
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
 .facts div { padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+.facts .wide { grid-column: 1 / -1; }
 .facts dt { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .facts dd { margin: 0; font-weight: 700; font-size: 16px; }
 .qty dd { display: flex; align-items: center; gap: 10px; }

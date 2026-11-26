@@ -173,6 +173,6 @@ export async function pullCollection(onProgress = () => {}) {
   }
 
   const cars = remote.cars.map(c => ({ ...c, images: (c.images || []).map(i => rename.get(i) ?? i) }));
-  await replaceCollection(cars);
+  await replaceCollection(cars, Array.isArray(remote.brands) ? remote.brands : []);
   return { count: cars.filter(c => !c.deleted).length, syncedAt: remote.syncedAt, device: remote.device };
 }

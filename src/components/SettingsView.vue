@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { Upload, Download, CloudUpload, CloudDownload, KeyRound, ExternalLink } from 'lucide-vue-next';
 import { activeCars, exportCollection, importCollection } from '../collection.js';
 import { loadSyncSettings, saveSyncSettings, remoteInfo, pushCollection, pullCollection, SyncError } from '../sync.js';
+import BrandsSettings from './BrandsSettings.vue';
 import { toast } from '../composables/toast.js';
 import { carsCount, formatDateTime } from '../composables/format.js';
 
@@ -134,6 +135,8 @@ async function onImport(e) {
 <template>
   <div class="settings">
     <h1>Настройки</h1>
+
+    <BrandsSettings />
 
     <section class="panel">
       <h2>Синхронизация через GitHub</h2>
