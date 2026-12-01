@@ -11,7 +11,7 @@ const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 // Поэтому: сначала та, что сработала в прошлый раз, затем постоянные псевдонимы «последняя Flash»,
 // а если не вышло — спрашиваем у Google список доступных ключу моделей и пробуем свежие Flash.
 const ALIASES = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
-const MAX_ATTEMPTS = 6;
+const MAX_ATTEMPTS = 6; // запросов с поиском Google, потом — до 3 без поиска
 const MODEL_KEY = 'geminiModel';
 const TIMEOUT_MS = 90_000;
 const MAX_SIDE = 1280; // фото уменьшается перед отправкой — быстрее и дешевле, распознаётся так же
@@ -32,6 +32,7 @@ export async function loadAiKey() {
 export async function saveAiKey(key) {
   const s = await storage.loadSettings();
   await storage.saveSettings({ ...s, geminiKey: key.trim() });
+  forgetMode(); // у нового ключа могут быть другие доступные модели
 }
 
 // ====== Подготовка снимка ======
@@ -58,12 +59,12 @@ export async function prepareImage(file) {
 }
 
 // ====== Запрос к Gemini ======
-function buildPrompt() {
+function buildPrompt(search) {
   const brands = collection.brands.map(b => b.name).join(', ');
   return `You are an expert on die-cast model cars (Hot Wheels, Matchbox, Mini GT, Majorette, Tomica, Pop Race and others).
 The photo shows a die-cast model car, possibly in its blister package. Identify this exact model.
 If the package is visible, read its text (model name, series, number, year).
-Use Google Search (for example the Hot Wheels Wiki at hotwheels.fandom.com) to confirm the model name, the manufacturer and the release year.
+${search ? 'Use Google Search (for example the Hot Wheels Wiki at hotwheels.fandom.com) to confirm' : 'Use your knowledge of die-cast catalogs (for example the Hot Wheels Wiki at hotwheels.fandom.com) to determine'} the model name, the manufacturer and the release year.
 ${brands ? `Manufacturers the user already collects: ${brands}. If the model is made by one of them, write the manufacturer exactly as listed.\n` : ''}
 Reply with ONLY one JSON object, no markdown, no comments:
 {"found": true,
@@ -145,36 +146,21 @@ export async function askGemini(base64, signal) {
   const key = await loadAiKey();
   if (!key) throw new RecognizeError('Добавьте ключ Gemini в Настройках');
 
-  const body = {
-    contents: [{
-      role: 'user',
-      parts: [
-        { inline_data: { mime_type: 'image/jpeg', data: base64 } },
-        { text: buildPrompt() }
-      ]
-    }],
-    tools: [{ google_search: {} }],
-    generationConfig: { temperature: 0.2 }
-  };
-
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const both = AbortSignal.any([signal, timeout].filter(Boolean));
-  const queue = [...new Set([rememberedModel(), ...ALIASES].filter(Boolean))];
+  const failures = []; // { model, search, status, detail }
   const tried = new Set();
-  const failures = []; // { model, status, detail }
-  let discovered = false;
 
-  while (tried.size < MAX_ATTEMPTS) {
-    if (!queue.length) {
-      if (discovered) break;
-      discovered = true;
-      queue.push(...(await listFlashModels(key, both)).filter(m => !tried.has(m)));
-      if (!queue.length) break;
-    }
-    const model = queue.shift();
-    if (tried.has(model)) continue;
-    tried.add(model);
-
+  // Один запрос; null — эта модель/режим не подошли (причина — в failures)
+  async function attempt(model, search) {
+    const id = `${model}|${search}`;
+    if (tried.has(id)) return null;
+    tried.add(id);
+    const body = {
+      contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/jpeg', data: base64 } }, { text: buildPrompt(search) }] }],
+      ...(search ? { tools: [{ google_search: {} }] } : {}),
+      generationConfig: { temperature: 0.2 }
+    };
     let res;
     try {
       res = await callGemini(key, model, body, both);
@@ -182,21 +168,52 @@ export async function askGemini(base64, signal) {
       if (timeout.aborted) throw new RecognizeError('Gemini слишком долго не отвечает — попробуйте ещё раз');
       throw err;
     }
-    // 404 — модели нет или она закрыта для новых ключей, 429 — у неё кончился (или нулевой) лимит
+    // 404 — модели нет или она закрыта для новых ключей, 429 — лимит кончился или его нет на бесплатном тарифе
     if (res.status === 404 || res.status === 429) {
-      failures.push({ model, status: res.status, detail: errorFromResponse(res.status, res.data).detail });
-      continue;
+      failures.push({ model, search, status: res.status, detail: errorFromResponse(res.status, res.data).detail });
+      return null;
     }
     if (res.status !== 200) throw errorFromResponse(res.status, res.data);
-
-    rememberModel(model);
+    rememberMode({ model, search });
     const text = (res.data?.candidates?.[0]?.content?.parts ?? []).map(p => p.text ?? '').join('');
     return cleanResult(parseAnswer(text));
   }
 
-  const detail = failures.map(f => `${f.model}: ${f.detail}`).join('\n');
+  // 1. То, что сработало в прошлый раз
+  const last = rememberedMode();
+  if (last) {
+    const result = await attempt(last.model, last.search);
+    if (result) return result;
+  }
+
+  // 2. С поиском Google: псевдонимы «последняя Flash», потом модели из списка Google
+  //    (если в прошлый раз сработал только режим без поиска — сразу к шагу 3)
+  if (last?.search !== false) {
+    const queue = [...ALIASES];
+    let discovered = false;
+    while (tried.size < MAX_ATTEMPTS) {
+      if (!queue.length) {
+        if (discovered) break;
+        discovered = true;
+        queue.push(...await listFlashModels(key, both));
+        if (!queue.length) break;
+      }
+      const result = await attempt(queue.shift(), true);
+      if (result) return result;
+    }
+  }
+
+  // 3. Без поиска: у бесплатного ключа поиск Google бывает недоступен, а обычные запросы — работают
+  const noSearch = [...new Set([last?.model, ...failures.filter(f => f.status === 429).map(f => f.model), ...ALIASES])]
+    .filter(Boolean).slice(0, 3);
+  for (const model of noSearch) {
+    const result = await attempt(model, false);
+    if (result) return result;
+  }
+
+  const detail = failures.map(f => `${f.model}${f.search ? '' : ' (без поиска)'}: ${f.detail}`).join('\n');
   if (failures.some(f => f.status === 429)) {
-    throw new RecognizeError('Бесплатный лимит Gemini исчерпан у всех доступных моделей — попробуйте позже', detail);
+    throw new RecognizeError('Google не даёт этому ключу бесплатных запросов к Gemini — подробности ниже', detail);
   }
   throw new RecognizeError('Подходящая модель Gemini не найдена', detail);
 }
@@ -221,11 +238,18 @@ async function listFlashModels(key, signal) {
   }
 }
 
-function rememberedModel() {
-  try { return localStorage.getItem(MODEL_KEY); } catch { return null; }
+// Какая модель и режим (с поиском или без) сработали в прошлый раз
+function rememberedMode() {
+  try {
+    const m = JSON.parse(localStorage.getItem(MODEL_KEY));
+    return m?.model ? m : null;
+  } catch { return null; }
 }
-function rememberModel(model) {
-  try { localStorage.setItem(MODEL_KEY, model); } catch { /* не страшно — в следующий раз подберётся заново */ }
+function rememberMode(mode) {
+  try { localStorage.setItem(MODEL_KEY, JSON.stringify(mode)); } catch { /* не страшно — в следующий раз подберётся заново */ }
+}
+function forgetMode() {
+  try { localStorage.removeItem(MODEL_KEY); } catch { /* не страшно */ }
 }
 
 // ====== Фото для карточки ======
