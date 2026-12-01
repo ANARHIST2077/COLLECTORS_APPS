@@ -18,6 +18,7 @@ const photo = ref(props.file);
 const preview = ref('');
 const state = ref('working'); // working | duplicate | notfound | error
 const errorText = ref('');
+const errorDetail = ref('');
 const duplicate = ref(null);
 let draft = null;
 
@@ -115,6 +116,7 @@ async function run() {
     if (!alive || err.name === 'AbortError') return;
     console.error(err);
     errorText.value = err instanceof RecognizeError ? err.message : 'Что-то пошло не так — попробуйте ещё раз';
+    errorDetail.value = err.detail || (err instanceof RecognizeError ? '' : String(err?.message || err));
     state.value = 'error';
   }
 }
@@ -211,6 +213,7 @@ onBeforeUnmount(() => {
     <!-- не нашли или ошибка -->
     <div v-else class="status">
       <p class="title">{{ state === 'notfound' ? 'Не удалось узнать модель' : errorText }}</p>
+      <p v-if="state === 'error' && errorDetail" class="detail">{{ errorDetail }}</p>
       <p v-if="state === 'notfound'" class="hint">Сфотографируйте машинку крупнее и при хорошем свете — или заполните карточку сами.</p>
       <div class="buttons">
         <button v-if="state === 'error'" class="btn btn-primary" @click="run"><RotateCcw />Повторить</button>
@@ -293,6 +296,7 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 24px; text-transfor
 .title { margin: 0; font-size: 17px; font-weight: 650; }
 .hint { margin: -4px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .buttons { display: grid; gap: 10px; }
+.detail { margin: -4px 0 0; color: var(--faint); font-size: 11.5px; line-height: 1.4; word-break: break-word; user-select: text; }
 label.btn { cursor: pointer; }
 .existing {
   display: flex;

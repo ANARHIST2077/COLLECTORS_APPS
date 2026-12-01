@@ -7,11 +7,18 @@ import { suggestShort } from './core/brand.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 // Сначала — постоянный псевдоним «последняя Flash», если его нет — конкретная версия
-const MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
+// у разных моделей разные бесплатные лимиты (у новых бывает 0) — при отказе пробуем следующую
+const MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 const TIMEOUT_MS = 90_000;
 const MAX_SIDE = 1280; // фото уменьшается перед отправкой — быстрее и дешевле, распознаётся так же
 
-export class RecognizeError extends Error {}
+// detail — точный ответ Google, показывается мелко под ошибкой
+export class RecognizeError extends Error {
+  constructor(message, detail = '') {
+    super(message);
+    this.detail = detail;
+  }
+}
 
 // ====== Настройки ======
 export async function loadAiKey() {
@@ -66,7 +73,14 @@ If there is no model car in the photo or it cannot be identified, reply {"found"
 }
 
 function errorFromResponse(status, body) {
+  const e = errorText(status, body);
+  e.detail = [status, body?.error?.status, body?.error?.message].filter(Boolean).join(' · ').slice(0, 400);
+  return e;
+}
+
+function errorText(status, body) {
   const reason = JSON.stringify(body?.error ?? '');
+  if (/location is not supported/i.test(reason)) return new RecognizeError('Gemini недоступен в вашем регионе — включите VPN');
   if (status === 400 && /API_KEY_INVALID|API key not valid/i.test(reason)) return new RecognizeError('Ключ Gemini не подходит — проверьте его в Настройках');
   if (status === 401 || status === 403) return new RecognizeError('Ключ Gemini не подходит или у него нет доступа — проверьте его в Настройках');
   if (status === 429) return new RecognizeError('Лимит запросов к Gemini на сегодня исчерпан — попробуйте позже');
@@ -141,6 +155,7 @@ export async function askGemini(base64, signal) {
 
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const both = AbortSignal.any([signal, timeout].filter(Boolean));
+  let lastError = null;
   for (const model of MODELS) {
     let res;
     try {
@@ -149,13 +164,16 @@ export async function askGemini(base64, signal) {
       if (timeout.aborted) throw new RecognizeError('Gemini слишком долго не отвечает — попробуйте ещё раз');
       throw err;
     }
-    if (res.status === 404) continue; // такой модели больше нет — пробуем следующую
+    // 404 — такой модели больше нет, 429 — у неё кончился (или нулевой) лимит: пробуем следующую
+    if (res.status === 404 || res.status === 429) { lastError = errorFromResponse(res.status, res.data); continue; }
     if (res.status !== 200) throw errorFromResponse(res.status, res.data);
 
     const text = (res.data?.candidates?.[0]?.content?.parts ?? []).map(p => p.text ?? '').join('');
     return cleanResult(parseAnswer(text));
   }
-  throw new RecognizeError('Подходящая модель Gemini не найдена — нужно обновить приложение');
+  throw lastError?.message && !lastError.message.startsWith('Gemini ответил')
+    ? lastError
+    : new RecognizeError('Подходящая модель Gemini не найдена — нужно обновить приложение', lastError?.detail);
 }
 
 // ====== Фото для карточки ======
