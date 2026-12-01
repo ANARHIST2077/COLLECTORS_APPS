@@ -98,7 +98,7 @@ function onDelete(brand) {
 h2 { margin: 0 0 8px; font-size: 16px; }
 p { margin: 0 0 14px; color: var(--muted); line-height: 1.5; }
 
-.brands { display: grid; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+.brands { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
 .brand {
   display: flex;
   align-items: center;
@@ -116,7 +116,7 @@ p { margin: 0 0 14px; color: var(--muted); line-height: 1.5; }
 .icon-btn.danger { color: var(--danger); }
 
 .brand-add { display: flex; flex-wrap: wrap; gap: 8px; }
-.brand-add .input:first-child { flex: 1 1 180px; }
+.brand-add .input:first-child { flex: 1 1 180px; min-width: 0; }
 .short { flex: 0 0 76px !important; text-align: center; text-transform: uppercase; font-weight: 700; }
 .brand-add .btn { flex: 1 1 140px; }
 

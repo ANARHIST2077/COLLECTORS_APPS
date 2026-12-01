@@ -1,11 +1,12 @@
 <script setup>
-// Настройки: синхронизация через GitHub, перенос файлом и сведения о приложении
+// Настройки: производители, распознавание по фото, синхронизация через GitHub, перенос файлом и сведения о приложении
 import { ref, reactive, computed, onMounted } from 'vue';
 import { Capacitor } from '@capacitor/core';
 import { Upload, Download, CloudUpload, CloudDownload, KeyRound, ExternalLink } from 'lucide-vue-next';
 import { activeCars, exportCollection, importCollection } from '../collection.js';
 import { loadSyncSettings, saveSyncSettings, remoteInfo, pushCollection, pullCollection, SyncError } from '../sync.js';
 import BrandsSettings from './BrandsSettings.vue';
+import AiSettings from './AiSettings.vue';
 import { toast } from '../composables/toast.js';
 import { carsCount, formatDateTime } from '../composables/format.js';
 
@@ -138,6 +139,8 @@ async function onImport(e) {
 
     <BrandsSettings />
 
+    <AiSettings />
+
     <section class="panel">
       <h2>Синхронизация через GitHub</h2>
       <p>
@@ -229,7 +232,7 @@ async function onImport(e) {
 </template>
 
 <style scoped>
-.settings { display: grid; gap: 16px; }
+.settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; } /* длинные названия не растягивают экран */
 h1 { margin: 8px 0 4px; font-family: var(--font-display); font-size: clamp(32px, 8vw, 44px); text-transform: uppercase; }
 h2 { margin: 0 0 8px; font-size: 16px; }
 p { margin: 0 0 14px; color: var(--muted); line-height: 1.5; }

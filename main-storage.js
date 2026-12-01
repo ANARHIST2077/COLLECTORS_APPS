@@ -97,7 +97,7 @@ function registerStorageHandlers() {
       }
 
       if (/^https?:\/\//.test(src)) {
-        const res = await fetch(src);
+        const res = await fetch(src, { signal: AbortSignal.timeout(20000) });
         if (!res.ok) return null;
         const mime = (res.headers.get('content-type') || '').split(';')[0].trim();
         if (!mime.startsWith('image/')) return null;

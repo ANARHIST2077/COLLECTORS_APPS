@@ -38,6 +38,11 @@ export function storeImage(src) {
   return bridge.storeImage(src);
 }
 
+// Скачивает картинку по https-ссылке в images (в main-процессе — без ограничений CORS), имя файла или null
+export async function downloadImage(url) {
+  return /^https:\/\//.test(url) ? bridge.storeImage(url) : null;
+}
+
 // Адрес для <img>: имя файла превращается в путь к папке images, ссылки остаются как есть
 export function getImageUrl(ref) {
   return isUrl(ref) ? ref : bridge.imagesBaseUrl + ref;

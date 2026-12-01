@@ -2,25 +2,36 @@
 // Добавление и редактирование машинки. Порядок фото меняется перетаскиванием — мышью и пальцем.
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import Sortable from 'sortablejs';
-import { ImagePlus, X } from 'lucide-vue-next';
+import { ImagePlus, X, Sparkles } from 'lucide-vue-next';
 import { safeParseInt, normalizeQuantity } from '../core/car.js';
-import { collection, addCar, updateCar, filesToImages, imageUrl } from '../collection.js';
+import { collection, addCar, updateCar, addBrand, filesToImages, imageUrl } from '../collection.js';
 import { closeSheet } from '../composables/sheets.js';
 import { toast } from '../composables/toast.js';
 
-const props = defineProps({ carId: { type: String, default: null } });
+// draft — черновик из распознавания по фото: { name, modelYear, realYear, brandId, newBrand, images, confidence, photoFound }
+const props = defineProps({
+  carId: { type: String, default: null },
+  draft: { type: Object, default: null }
+});
 
 const car = computed(() => props.carId ? collection.cars.find(c => c.id === props.carId) : null);
+const draft = props.draft;
+const recognized = !!draft?.name;
 
+// Производитель, которого ещё нет в списке: заводится при сохранении карточки
+const NEW_BRAND = '__new__';
+const newBrand = draft?.newBrand ?? null;
+
+const source = car.value ?? draft ?? {};
 const form = reactive({
-  name: car.value?.name ?? '',
-  realYear: car.value?.realYear ?? '',
-  modelYear: car.value?.modelYear ?? '',
-  price: car.value?.price ?? '',
-  quantity: car.value?.quantity ?? 1,
-  brandId: car.value?.brandId ?? ''
+  name: source.name ?? '',
+  realYear: source.realYear ?? '',
+  modelYear: source.modelYear ?? '',
+  price: source.price ?? '',
+  quantity: source.quantity ?? 1,
+  brandId: source.brandId ?? (newBrand ? NEW_BRAND : '')
 });
-const images = ref([...(car.value?.images ?? [])]);
+const images = ref([...(source.images ?? [])]);
 const loadingPhotos = ref(false);
 const nameError = ref(false);
 
@@ -46,6 +57,10 @@ function removePhoto(i) {
 function save() {
   const name = form.name.trim();
   if (!name) { nameError.value = true; return; }
+  if (form.brandId === NEW_BRAND) {
+    const same = collection.brands.find(b => b.name.toLowerCase() === newBrand.name.toLowerCase());
+    form.brandId = (same ?? addBrand(newBrand)).id;
+  }
   const fields = {
     name,
     realYear: safeParseInt(form.realYear),
@@ -89,7 +104,15 @@ onBeforeUnmount(() => sortable?.destroy());
 
 <template>
   <form class="car-form" @submit.prevent="save">
-    <h2>{{ car ? 'Изменить машинку' : 'Новая машинка' }}</h2>
+    <h2>{{ car ? 'Изменить машинку' : recognized ? 'Найдено по фото' : 'Новая машинка' }}</h2>
+
+    <div v-if="recognized" class="found-note" :class="{ unsure: draft.confidence === 'low' }">
+      <Sparkles />
+      <span>
+        {{ draft.confidence === 'low' ? 'Поисковик не уверен в ответе — проверьте данные внимательно.' : 'Проверьте данные и поправьте, если что-то не так.' }}
+        <template v-if="!draft.photoFound"> Фото модели найти не удалось — пока стоит ваш снимок.</template>
+      </span>
+    </div>
 
     <label class="field">
       <span>Название *</span>
@@ -107,9 +130,11 @@ onBeforeUnmount(() => sortable?.destroy());
       <span>Производитель</span>
       <select v-model="form.brandId" class="input select">
         <option value="">Не указан</option>
+        <option v-if="newBrand" :value="NEW_BRAND">＋ {{ newBrand.name }} ({{ newBrand.short }}) — новый</option>
         <option v-for="b in collection.brands" :key="b.id" :value="b.id">{{ b.name }} ({{ b.short }})</option>
       </select>
-      <small v-if="!collection.brands.length" class="hint">Список производителей заводится в Настройках</small>
+      <small v-if="form.brandId === NEW_BRAND" class="hint">Будет добавлен в список производителей</small>
+      <small v-else-if="!collection.brands.length" class="hint">Список производителей заводится в Настройках</small>
     </label>
 
     <div class="row">
@@ -162,6 +187,20 @@ onBeforeUnmount(() => sortable?.destroy());
 h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 24px; text-transform: uppercase; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .input.invalid { border-color: var(--danger); }
+.found-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(0, 240, 255, .08);
+  box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .3);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.found-note svg { flex: none; width: 18px; height: 18px; color: var(--cyan); margin-top: 1px; }
+.found-note.unsure { background: rgba(255, 0, 60, .1); box-shadow: inset 0 0 0 1px rgba(255, 0, 60, .4); }
+.found-note.unsure svg { color: var(--red); }
 .error { color: var(--danger); font-size: 12.5px; }
 .hint { color: var(--faint); font-size: 12.5px; }
 .select {

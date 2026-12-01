@@ -1,6 +1,6 @@
 // Хранилище для Android (Capacitor): те же функции, что в electron-storage.js.
 // Данные лежат во внутренней папке приложения: collection.json и images/.
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { IMAGE_NAME, extFromMime, mimeFromName, isUrl } from '../core/images.js';
@@ -88,6 +88,24 @@ export async function storeImage(src) {
     return name;
   } catch (err) {
     console.error('Не удалось сохранить фото:', err);
+    return null;
+  }
+}
+
+// Скачивает картинку по https-ссылке в images, возвращает имя файла или null.
+// Через нативный HTTP: обычный fetch из приложения сайты с картинками не пускают (CORS).
+const MAX_DOWNLOAD = 15 * 1024 * 1024;
+export async function downloadImage(url) {
+  if (!/^https:\/\//.test(url)) return null;
+  try {
+    const res = await CapacitorHttp.get({ url, responseType: 'blob', connectTimeout: 15000, readTimeout: 20000 });
+    const type = Object.entries(res.headers || {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1] || '';
+    const mime = String(type).split(';')[0].trim();
+    if (res.status !== 200 || !mime.startsWith('image/') || typeof res.data !== 'string') return null;
+    if (res.data.length * 0.75 > MAX_DOWNLOAD) return null;
+    return storeImage(`data:${mime};base64,${res.data}`);
+  } catch (err) {
+    console.error('Не удалось скачать фото:', err);
     return null;
   }
 }

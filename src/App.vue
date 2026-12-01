@@ -3,7 +3,7 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { Capacitor } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
-import { CarFront, ChartColumn, Settings, Plus } from 'lucide-vue-next';
+import { CarFront, ChartColumn, Settings, Plus, ScanSearch } from 'lucide-vue-next';
 
 import GarageView from './components/GarageView.vue';
 import StatsView from './components/StatsView.vue';
@@ -12,18 +12,40 @@ import BottomSheet from './components/BottomSheet.vue';
 import CarDetails from './components/CarDetails.vue';
 import CarForm from './components/CarForm.vue';
 import DeleteConfirm from './components/DeleteConfirm.vue';
+import ScanSheet from './components/ScanSheet.vue';
 import ToastHost from './components/ToastHost.vue';
 import { sheets, openSheet, closeSheet } from './composables/sheets.js';
+import { toast } from './composables/toast.js';
+import { loadAiKey } from './recognize.js';
 
 const tabs = [
   { id: 'garage', label: 'Гараж', icon: CarFront, view: GarageView },
   { id: 'stats', label: 'Статистика', icon: ChartColumn, view: StatsView },
   { id: 'settings', label: 'Настройки', icon: Settings, view: SettingsView }
 ];
-const sheetViews = { car: CarDetails, form: CarForm, delete: DeleteConfirm };
+const sheetViews = { car: CarDetails, form: CarForm, delete: DeleteConfirm, scan: ScanSheet };
 
 const tab = ref('garage');
 const currentView = () => tabs.find(t => t.id === tab.value).view;
+
+// ====== Распознавание по фото ======
+// На телефоне сразу открывается камера, на ПК — выбор файла
+const scanInput = ref(null);
+
+async function onScanClick() {
+  if (!(await loadAiKey())) {
+    tab.value = 'settings';
+    toast('Чтобы узнавать машинки по фото, добавьте ключ Gemini', 'error');
+    return;
+  }
+  scanInput.value.click();
+}
+
+function onScanPhoto(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (file) openSheet('scan', { file });
+}
 
 // «Назад»: закрыть панель → вернуться в гараж → свернуть приложение
 function goBack() {
@@ -75,10 +97,16 @@ onBeforeUnmount(() => {
   </main>
 
   <Transition name="fab">
+    <button v-if="tab === 'garage'" class="fab fab-scan" aria-label="Узнать машинку по фото" title="Узнать по фото" @click="onScanClick">
+      <ScanSearch />
+    </button>
+  </Transition>
+  <Transition name="fab">
     <button v-if="tab === 'garage'" class="fab" aria-label="Добавить машинку" @click="openSheet('form')">
       <Plus />
     </button>
   </Transition>
+  <input ref="scanInput" type="file" accept="image/*" capture="environment" hidden @change="onScanPhoto" />
 
   <nav class="bottom-nav">
     <button
@@ -171,6 +199,17 @@ onBeforeUnmount(() => {
 .fab:hover { transform: scale(1.06) rotate(90deg); }
 .fab:active { transform: scale(.94); }
 .fab svg { width: 30px; height: 30px; }
+.fab-scan {
+  right: max(26px, calc((100vw - 1200px) / 2 + 26px));
+  bottom: calc(var(--nav-height) + var(--safe-bottom) + 90px);
+  width: 48px;
+  height: 48px;
+  color: var(--cyan);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1.5px rgba(0, 240, 255, .55), 0 6px 18px rgba(0, 240, 255, .18);
+}
+.fab-scan:hover { transform: scale(1.06); }
+.fab-scan svg { width: 24px; height: 24px; }
 .fab-enter-active, .fab-leave-active { transition: transform .25s var(--ease), opacity .2s; }
 .fab-enter-from, .fab-leave-to { transform: scale(0); opacity: 0; }
 
