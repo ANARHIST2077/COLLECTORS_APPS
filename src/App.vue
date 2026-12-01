@@ -16,7 +16,7 @@ import ScanSheet from './components/ScanSheet.vue';
 import ToastHost from './components/ToastHost.vue';
 import { sheets, openSheet, closeSheet } from './composables/sheets.js';
 import { toast } from './composables/toast.js';
-import { loadAiKey } from './recognize.js';
+import { loadAiKey, loadRecognizeMode } from './recognize.js';
 
 const tabs = [
   { id: 'garage', label: 'Гараж', icon: CarFront, view: GarageView },
@@ -33,9 +33,9 @@ const currentView = () => tabs.find(t => t.id === tab.value).view;
 const scanInput = ref(null);
 
 async function onScanClick() {
-  if (!(await loadAiKey())) {
+  if ((await loadRecognizeMode()) === 'api' && !(await loadAiKey())) {
     tab.value = 'settings';
-    toast('Чтобы узнавать машинки по фото, добавьте ключ Gemini', 'error');
+    toast('Для автоматического режима добавьте ключ Gemini — или выберите «Через Google»', 'error');
     return;
   }
   scanInput.value.click();

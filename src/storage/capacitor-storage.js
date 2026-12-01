@@ -3,6 +3,7 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { Clipboard } from '@capacitor/clipboard';
 import { IMAGE_NAME, extFromMime, mimeFromName, isUrl } from '../core/images.js';
 
 const DATA_FILE = 'collection.json';
@@ -98,7 +99,7 @@ const MAX_DOWNLOAD = 15 * 1024 * 1024;
 export async function downloadImage(url) {
   if (!/^https:\/\//.test(url)) return null;
   try {
-    const res = await CapacitorHttp.get({ url, responseType: 'blob', connectTimeout: 15000, readTimeout: 20000 });
+    const res = await CapacitorHttp.get({ url, responseType: 'blob', connectTimeout: 8000, readTimeout: 10000 });
     const type = Object.entries(res.headers || {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1] || '';
     const mime = String(type).split(';')[0].trim();
     if (res.status !== 200 || !mime.startsWith('image/') || typeof res.data !== 'string') return null;
@@ -126,6 +127,35 @@ export async function exportFile(fileName, text) {
   await Filesystem.writeFile({ path: fileName, directory: Directory.Cache, encoding: Encoding.UTF8, data: text });
   const { uri } = await Filesystem.getUri({ path: fileName, directory: Directory.Cache });
   await Share.share({ title: 'Коллекция Hot Wheels', files: [uri], dialogTitle: 'Сохранить коллекцию' });
+}
+
+// ====== Распознавание через Google ======
+export async function copyText(text) {
+  await Clipboard.write({ string: String(text) });
+}
+
+export async function readText() {
+  const { type, value } = await Clipboard.read();
+  return type && !type.startsWith('text') ? '' : (value ?? '');
+}
+
+// На телефоне фото передаётся через «Поделиться», в буфер его не кладём
+export async function copyImage() {
+  return false;
+}
+
+// Меню «Поделиться» с фото: пользователь выбирает Google Lens (приложение Google)
+export async function openImageSearch(base64) {
+  const path = 'scan.jpg';
+  await Filesystem.writeFile({ path, directory: Directory.Cache, data: base64 });
+  const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache });
+  try {
+    await Share.share({ files: [uri], dialogTitle: 'Выберите Google Lens' });
+  } catch (err) {
+    if (!/cancel/i.test(String(err?.message))) throw err;
+    return false;
+  }
+  return true;
 }
 
 // Миграции со старого формата на телефоне нет

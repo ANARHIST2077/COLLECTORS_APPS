@@ -43,6 +43,25 @@ export async function downloadImage(url) {
   return /^https:\/\//.test(url) ? bridge.storeImage(url) : null;
 }
 
+// ====== Распознавание через Google ======
+export function copyText(text) {
+  return bridge.copyText(text);
+}
+
+export function readText() {
+  return bridge.readText();
+}
+
+// Фото в буфер обмена — чтобы вставить его в Google через Ctrl+V
+export function copyImage(dataUrl) {
+  return bridge.copyImage(dataUrl);
+}
+
+// Google Lens в браузере с уже загруженным фото (base64 JPEG)
+export function openImageSearch(base64) {
+  return bridge.openLens(base64);
+}
+
 // Адрес для <img>: имя файла превращается в путь к папке images, ссылки остаются как есть
 export function getImageUrl(ref) {
   return isUrl(ref) ? ref : bridge.imagesBaseUrl + ref;

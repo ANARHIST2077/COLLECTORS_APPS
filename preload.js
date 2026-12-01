@@ -14,5 +14,9 @@ contextBridge.exposeInMainWorld('hwStorage', {
   storeImage: (src) => ipcRenderer.invoke('storage:storeImage', src),
   readImageAsDataUrl: (ref) => ipcRenderer.invoke('storage:readImageAsDataUrl', ref),
   backupLegacyData: () => ipcRenderer.invoke('storage:backupLegacyData'),
-  moveUnusedImagesToBackup: (usedNames, backupName) => ipcRenderer.invoke('storage:moveUnusedImagesToBackup', usedNames, backupName)
+  moveUnusedImagesToBackup: (usedNames, backupName) => ipcRenderer.invoke('storage:moveUnusedImagesToBackup', usedNames, backupName),
+  copyText: (text) => ipcRenderer.invoke('scan:copyText', text),
+  readText: () => ipcRenderer.invoke('scan:readText'),
+  copyImage: (dataUrl) => ipcRenderer.invoke('scan:copyImage', dataUrl),
+  openLens: (base64) => ipcRenderer.invoke('scan:openLens', base64)
 });

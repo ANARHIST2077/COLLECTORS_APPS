@@ -1,5 +1,6 @@
 // Хранилище на диске (main-процесс). Интерфейс обращается сюда через preload.js и IPC.
-const { app, ipcMain } = require('electron');
+const { app, ipcMain, clipboard, nativeImage, shell } = require('electron');
+const os = require('os');
 const fs = require('fs-extra');
 const path = require('path');
 const crypto = require('crypto');
@@ -97,7 +98,7 @@ function registerStorageHandlers() {
       }
 
       if (/^https?:\/\//.test(src)) {
-        const res = await fetch(src, { signal: AbortSignal.timeout(20000) });
+        const res = await fetch(src, { signal: AbortSignal.timeout(10000) });
         if (!res.ok) return null;
         const mime = (res.headers.get('content-type') || '').split(';')[0].trim();
         if (!mime.startsWith('image/')) return null;
@@ -146,6 +147,37 @@ function registerStorageHandlers() {
       moved++;
     }
     return moved;
+  });
+
+  // ====== Распознавание через Google (полуавтомат) ======
+  // Буфер обмена: запрос туда, ответ Google — оттуда
+  ipcMain.handle('scan:copyText', (e, text) => clipboard.writeText(String(text)));
+  ipcMain.handle('scan:readText', () => clipboard.readText());
+  ipcMain.handle('scan:copyImage', (e, dataUrl) => {
+    const img = nativeImage.createFromDataURL(String(dataUrl));
+    if (img.isEmpty()) return false;
+    clipboard.writeImage(img);
+    return true;
+  });
+
+  // Открывает Google Lens в браузере пользователя (там он вошёл в аккаунт, капчи нет).
+  // Фото загружается само: локальная страница отправляет его формой на lens.google.com.
+  ipcMain.handle('scan:openLens', async (e, base64) => {
+    if (typeof base64 !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(base64)) return false;
+    const html = `<!doctype html><meta charset="utf-8"><title>Google Lens</title>
+<body style="background:#111;color:#ccc;font:16px system-ui;padding:24px">Открываю Google Lens…
+<form id="f" method="POST" enctype="multipart/form-data" action="https://lens.google.com/v3/upload?hl=ru&ep=ccm&st=${Date.now()}">
+<input type="file" name="encoded_image" id="i" hidden></form>
+<script>
+const bin = atob('${base64}');
+const file = new File([Uint8Array.from(bin, c => c.charCodeAt(0))], 'car.jpg', { type: 'image/jpeg' });
+const dt = new DataTransfer(); dt.items.add(file);
+document.getElementById('i').files = dt.files;
+document.getElementById('f').submit();
+</script>`;
+    const file = path.join(os.tmpdir(), 'hotwheels-lens.html');
+    fs.writeFileSync(file, html);
+    return (await shell.openPath(file)) === '';
   });
 }
 

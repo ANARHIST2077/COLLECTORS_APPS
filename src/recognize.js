@@ -1,5 +1,8 @@
-// Распознавание машинки по фото: снимок уходит в Gemini (Google) вместе с инструментом «Поиск Google»,
-// в ответ — название, производитель, годы и ссылки на фото модели. Из этого собирается черновик карточки.
+// Распознавание машинки по фото. Два режима:
+//   google — полуавтомат: фото открывается в Google Lens в браузере, запрос копируется в буфер,
+//            пользователь вставляет его, копирует ответ — приложение разбирает ответ из буфера;
+//   api    — автоматически через Gemini API (нужен ключ, работающий в регионе пользователя).
+// В обоих случаях получаются название, производитель, годы и ссылки на фото — из них черновик карточки.
 // Пользователю внутренняя работа не показывается — только этапы (см. ScanSheet.vue).
 import { collection, activeCars } from './collection.js';
 import { storage } from './storage/index.js';
@@ -33,6 +36,54 @@ export async function saveAiKey(key) {
   const s = await storage.loadSettings();
   await storage.saveSettings({ ...s, geminiKey: key.trim() });
   forgetMode(); // у нового ключа могут быть другие доступные модели
+}
+
+// Режим распознавания: 'google' (по умолчанию) или 'api'
+export async function loadRecognizeMode() {
+  return (await storage.loadSettings()).recognizeMode === 'api' ? 'api' : 'google';
+}
+
+export async function saveRecognizeMode(mode) {
+  const s = await storage.loadSettings();
+  await storage.saveSettings({ ...s, recognizeMode: mode === 'api' ? 'api' : 'google' });
+}
+
+// ====== Режим «через Google» ======
+// По этой фразе приложение отличает свой запрос в буфере от ответа Google
+const PROMPT_MARK = 'Ответь строго в таком виде';
+
+export function buildGooglePrompt() {
+  const brands = collection.brands.map(b => b.name).join(', ');
+  return `Что это за коллекционная модель машинки на фото? Найди точное название модели (как в каталогах, латиницей), `
+    + `производителя модельки (Hot Wheels, Matchbox, Mini GT, Tomica, Pop Race и т. п.), год выпуска этой модельки и год выпуска настоящей машины.`
+    + (brands ? ` Производители в моей коллекции: ${brands} — если подходит один из них, напиши его так же.` : '')
+    + ` ${PROMPT_MARK}, без другого текста:\n`
+    + `НАЗВАНИЕ:\nПРОИЗВОДИТЕЛЬ:\nГОД МОДЕЛИ:\nГОД МАШИНЫ:\nФОТО: прямая ссылка на картинку этой модели (.jpg, .png или .webp)`;
+}
+
+// Значение строки «МЕТКА: значение» (метки — на русском или английском, допускается **жирный** markdown)
+function field(text, labels) {
+  const re = new RegExp(`^[\\s*#>•\\-]*(?:${labels})[ \\t*_]*[:：][ \\t*_]*(.*\\S)[ \\t]*$`, 'imu');
+  const m = text.match(re);
+  return m ? m[1].replace(/\*\*|__/g, '').replace(/\[\d+\]/g, '').trim() : '';
+}
+
+// Ответ Google из буфера → результат (как у Gemini API) или null, если в буфере не ответ
+export function parseGoogleAnswer(text) {
+  if (!text || text.includes(PROMPT_MARK)) return null;
+  const name = field(text, 'НАЗВАНИЕ(?: МОДЕЛИ)?|NAME|MODEL NAME');
+  if (!name || /^(не\s|неизвестно|unknown|n\/a)/i.test(name)) return null;
+  const photo = field(text, 'ФОТО|ИЗОБРАЖЕНИЕ|PHOTO|IMAGE');
+  const urls = [...(photo + '\n' + text).matchAll(/https:\/\/[^\s"'<>()\]]+/g)].map(m => m[0].replace(/[.,;]+$/, ''));
+  return cleanResult({
+    found: true,
+    name,
+    manufacturer: field(text, 'ПРОИЗВОДИТЕЛЬ|БРЕНД|MANUFACTURER|BRAND'),
+    modelYear: field(text, 'ГОД МОДЕЛИ|ГОД ВЫПУСКА МОДЕЛ\S*|MODEL YEAR').match(/(19|20)\d\d/)?.[0],
+    realYear: field(text, 'ГОД (?:РЕАЛЬНОЙ |НАСТОЯЩЕЙ )?МАШИНЫ|REAL YEAR|CAR YEAR').match(/(19|20)\d\d/)?.[0],
+    confidence: 'medium',
+    imageUrls: [...new Set(urls)]
+  });
 }
 
 // ====== Подготовка снимка ======
@@ -254,12 +305,16 @@ function forgetMode() {
 
 // ====== Фото для карточки ======
 // Первая ссылка, которая действительно скачалась как картинка → имя файла в images
+// Не дольше 15 секунд в сумме — иначе карточка откроется с вашим снимком
 export async function downloadFirstImage(urls) {
-  for (const url of urls) {
-    const name = await storage.downloadImage(url).catch(() => null);
-    if (name) return name;
-  }
-  return null;
+  const tryAll = async () => {
+    for (const url of urls) {
+      const name = await storage.downloadImage(url).catch(() => null);
+      if (name) return name;
+    }
+    return null;
+  };
+  return Promise.race([tryAll(), new Promise(r => setTimeout(() => r(null), 15000))]);
 }
 
 // ====== Сверка с коллекцией ======
