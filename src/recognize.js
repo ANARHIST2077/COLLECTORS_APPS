@@ -7,8 +7,12 @@ import { suggestShort } from './core/brand.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 // Сначала — постоянный псевдоним «последняя Flash», если его нет — конкретная версия
-// у разных моделей разные бесплатные лимиты (у новых бывает 0) — при отказе пробуем следующую
-const MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+// Модели Google регулярно меняет и отключает старые, у разных моделей разные бесплатные лимиты.
+// Поэтому: сначала та, что сработала в прошлый раз, затем постоянные псевдонимы «последняя Flash»,
+// а если не вышло — спрашиваем у Google список доступных ключу моделей и пробуем свежие Flash.
+const ALIASES = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+const MAX_ATTEMPTS = 6;
+const MODEL_KEY = 'geminiModel';
 const TIMEOUT_MS = 90_000;
 const MAX_SIDE = 1280; // фото уменьшается перед отправкой — быстрее и дешевле, распознаётся так же
 
@@ -155,8 +159,22 @@ export async function askGemini(base64, signal) {
 
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const both = AbortSignal.any([signal, timeout].filter(Boolean));
-  let lastError = null;
-  for (const model of MODELS) {
+  const queue = [...new Set([rememberedModel(), ...ALIASES].filter(Boolean))];
+  const tried = new Set();
+  const failures = []; // { model, status, detail }
+  let discovered = false;
+
+  while (tried.size < MAX_ATTEMPTS) {
+    if (!queue.length) {
+      if (discovered) break;
+      discovered = true;
+      queue.push(...(await listFlashModels(key, both)).filter(m => !tried.has(m)));
+      if (!queue.length) break;
+    }
+    const model = queue.shift();
+    if (tried.has(model)) continue;
+    tried.add(model);
+
     let res;
     try {
       res = await callGemini(key, model, body, both);
@@ -164,16 +182,50 @@ export async function askGemini(base64, signal) {
       if (timeout.aborted) throw new RecognizeError('Gemini слишком долго не отвечает — попробуйте ещё раз');
       throw err;
     }
-    // 404 — такой модели больше нет, 429 — у неё кончился (или нулевой) лимит: пробуем следующую
-    if (res.status === 404 || res.status === 429) { lastError = errorFromResponse(res.status, res.data); continue; }
+    // 404 — модели нет или она закрыта для новых ключей, 429 — у неё кончился (или нулевой) лимит
+    if (res.status === 404 || res.status === 429) {
+      failures.push({ model, status: res.status, detail: errorFromResponse(res.status, res.data).detail });
+      continue;
+    }
     if (res.status !== 200) throw errorFromResponse(res.status, res.data);
 
+    rememberModel(model);
     const text = (res.data?.candidates?.[0]?.content?.parts ?? []).map(p => p.text ?? '').join('');
     return cleanResult(parseAnswer(text));
   }
-  throw lastError?.message && !lastError.message.startsWith('Gemini ответил')
-    ? lastError
-    : new RecognizeError('Подходящая модель Gemini не найдена — нужно обновить приложение', lastError?.detail);
+
+  const detail = failures.map(f => `${f.model}: ${f.detail}`).join('\n');
+  if (failures.some(f => f.status === 429)) {
+    throw new RecognizeError('Бесплатный лимит Gemini исчерпан у всех доступных моделей — попробуйте позже', detail);
+  }
+  throw new RecognizeError('Подходящая модель Gemini не найдена', detail);
+}
+
+// Модели Flash, которые этот ключ может использовать: новые версии первыми, «lite» — после обычной
+async function listFlashModels(key, signal) {
+  try {
+    const res = await fetch(`${API}?pageSize=200`, { headers: { 'x-goog-api-key': key }, signal });
+    if (!res.ok) return [];
+    const { models = [] } = await res.json();
+    const version = n => parseFloat(n.match(/^gemini-(\d+(?:\.\d+)?)/)?.[1] ?? 0);
+    return models
+      .filter(m => (m.supportedGenerationMethods ?? []).includes('generateContent'))
+      .map(m => m.name.replace(/^models\//, ''))
+      .filter(n => /^gemini-\d+(\.\d+)?-flash(-lite)?(-preview(-[\d-]+)?)?$/.test(n))
+      .sort((a, b) => version(b) - version(a)
+        || a.includes('preview') - b.includes('preview')
+        || a.includes('lite') - b.includes('lite'));
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    return [];
+  }
+}
+
+function rememberedModel() {
+  try { return localStorage.getItem(MODEL_KEY); } catch { return null; }
+}
+function rememberModel(model) {
+  try { localStorage.setItem(MODEL_KEY, model); } catch { /* не страшно — в следующий раз подберётся заново */ }
 }
 
 // ====== Фото для карточки ======

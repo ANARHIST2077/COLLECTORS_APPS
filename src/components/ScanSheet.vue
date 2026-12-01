@@ -296,7 +296,7 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 24px; text-transfor
 .title { margin: 0; font-size: 17px; font-weight: 650; }
 .hint { margin: -4px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .buttons { display: grid; gap: 10px; }
-.detail { margin: -4px 0 0; color: var(--faint); font-size: 11.5px; line-height: 1.4; word-break: break-word; user-select: text; }
+.detail { margin: -4px 0 0; color: var(--faint); font-size: 11.5px; line-height: 1.4; word-break: break-word; white-space: pre-line; user-select: text; }
 label.btn { cursor: pointer; }
 .existing {
   display: flex;
