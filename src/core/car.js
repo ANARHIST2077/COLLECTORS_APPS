@@ -26,7 +26,7 @@ function nowIso() {
 }
 
 // Новая машинка: свой UUID и даты — чтобы при синхронизации устройств не было конфликтов id
-export function createCar({ name = null, realYear = null, modelYear = null, price = null, quantity = 1, brandId = null } = {}, now = nowIso()) {
+export function createCar({ name = null, realYear = null, modelYear = null, price = null, quantity = 1, brandId = null, trade = false } = {}, now = nowIso()) {
   return {
     id: crypto.randomUUID(),
     name,
@@ -37,6 +37,7 @@ export function createCar({ name = null, realYear = null, modelYear = null, pric
     brandId, // производитель из списка производителей (или null)
     images: [], // имена файлов в папке images (или ссылки, которые не удалось сохранить)
     favorite: false, // избранная — в гараже выделяется радужной рамкой
+    trade: trade === true, // в списке «На обмен» (та же карточка, не копия)
     createdAt: now,
     updatedAt: now,
     deleted: false // удаление — пометка, а не стирание (нужно для синхронизации)
@@ -60,6 +61,7 @@ export function fromStored(raw) {
   if (typeof raw.id === 'string' && raw.id) car.id = raw.id;
   car.images = Array.isArray(raw.images) ? raw.images.filter(i => typeof i === 'string') : [];
   car.favorite = raw.favorite === true;
+  car.trade = raw.trade === true;
   if (raw.createdAt) car.createdAt = raw.createdAt;
   car.updatedAt = raw.updatedAt ?? car.createdAt;
   car.deleted = raw.deleted === true;

@@ -146,6 +146,14 @@ export function toggleFavorite(car) {
   saveCollection();
 }
 
+// Список «На обмен»: отметка на самой карточке, машинка в коллекции не дублируется
+export function setTrade(car, on) {
+  if (car.trade === on) return;
+  car.trade = on;
+  touch(car);
+  saveCollection();
+}
+
 // Удаление — пометка, а не стирание: так оно дойдёт до других устройств при синхронизации
 export function deleteCar(car) {
   car.deleted = true;
@@ -221,6 +229,7 @@ export async function importCollection(file) {
   for (const rawCar of importedCars) {
     const car = createCar(normalizeCar(rawCar));
     car.favorite = rawCar.favorite === true;
+    car.trade = rawCar.trade === true;
     car.quantity = normalizeQuantity(rawCar.quantity);
     car.brandId = brandFromFile(rawCar.brand)?.id ?? null;
     for (const base64 of rawCar.imagesBase64 || []) {

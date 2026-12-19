@@ -7,14 +7,15 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Capacitor } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
-import { Camera, PenLine, Plus, RotateCcw, Eye, ClipboardPaste, ExternalLink, Copy, Image as ImageIcon, Globe } from 'lucide-vue-next';
+import { Camera, PenLine, Plus, RotateCcw, Eye, ClipboardPaste, ExternalLink, Copy, Image as ImageIcon, Globe, ArrowLeftRight } from 'lucide-vue-next';
 import {
   prepareImage, askGemini, downloadFirstImage, matchBrand, newBrandDraft, findDuplicate,
   expectedDuration, rememberDuration, RecognizeError,
   loadRecognizeMode, buildGooglePrompt, parseGoogleAnswer
 } from '../recognize.js';
 import { storage } from '../storage/index.js';
-import { filesToImages, imageUrl, changeQuantity } from '../collection.js';
+import { filesToImages, imageUrl, changeQuantity, setTrade } from '../collection.js';
+import { garageMode } from '../composables/garage.js';
 import { closeSheet, openSheet } from '../composables/sheets.js';
 import { toast } from '../composables/toast.js';
 import { PLACEHOLDER_IMAGE } from '../composables/format.js';
@@ -22,6 +23,7 @@ import { PLACEHOLDER_IMAGE } from '../composables/format.js';
 const props = defineProps({ file: { type: File, required: true } });
 
 const isAndroid = Capacitor.getPlatform() === 'android';
+const forTrade = garageMode.value === 'trade'; // распознавание запущено на вкладке «На обмен»
 const photo = ref(props.file);
 const preview = ref('');
 const mode = ref('google');
@@ -227,6 +229,8 @@ let resumeListener = null;
 
 // ====== Кнопки итога ======
 function openDraft() {
+  // «Это другая — создать новую»: форма не должна снова принять её за ту же машинку
+  if (state.value === 'duplicate') draft.forceNew = true;
   closeSheet();
   openSheet('form', { draft });
 }
@@ -246,6 +250,12 @@ function switchToGoogle() {
 function addOneMore() {
   changeQuantity(duplicate.value, 1);
   toast(`«${duplicate.value.name}»: теперь ${duplicate.value.quantity} шт.`);
+  closeSheet();
+}
+
+function addToTrade() {
+  setTrade(duplicate.value, true);
+  toast(`«${duplicate.value.name}» добавлена в список на обмен`);
   closeSheet();
 }
 
@@ -352,7 +362,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="buttons">
-        <button class="btn btn-primary" @click="addOneMore"><Plus />Ещё одна такая (+1)</button>
+        <button v-if="forTrade && !duplicate.trade" class="btn btn-primary" @click="addToTrade"><ArrowLeftRight />В список на обмен</button>
+        <button class="btn" :class="{ 'btn-primary': !forTrade || duplicate.trade }" @click="addOneMore"><Plus />Ещё одна такая (+1)</button>
         <button class="btn" @click="openExisting"><Eye />Открыть карточку</button>
         <button class="btn btn-ghost" @click="openDraft">Это другая — создать новую</button>
       </div>

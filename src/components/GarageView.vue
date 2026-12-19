@@ -6,6 +6,7 @@ import AppLogo from './AppLogo.vue';
 import CarCard from './CarCard.vue';
 import { collection, activeCars, countOf, valueOf } from '../collection.js';
 import { carsCount, formatPrice } from '../composables/format.js';
+import { garageMode } from '../composables/garage.js';
 
 const SORTS = {
   new: 'Сначала новые',
@@ -20,7 +21,8 @@ const SORTS = {
 const MODES = [
   { id: 'all', label: 'Машинки' },
   { id: 'years', label: 'По годам' },
-  { id: 'favorites', label: 'Избранное' }
+  { id: 'favorites', label: 'Избранное' },
+  { id: 'trade', label: 'На обмен' }
 ];
 
 // выбранная сортировка запоминается на этом устройстве
@@ -28,7 +30,7 @@ function loadSort() {
   try { return SORTS[localStorage.getItem('garage.sort')] ? localStorage.getItem('garage.sort') : 'new'; } catch { return 'new'; }
 }
 
-const mode = ref('all'); // 'all' | 'years' | 'favorites'
+const mode = garageMode; // 'all' | 'years' | 'favorites' | 'trade'
 const modeIndex = computed(() => MODES.findIndex(m => m.id === mode.value));
 const sort = ref(loadSort());
 const year = ref('');
@@ -52,7 +54,8 @@ const visible = computed(() => {
   let list = allCars.value.filter(c =>
     (!q || (c.name || '').toLowerCase().includes(q)) &&
     (!year.value || String(c.modelYear) === year.value) &&
-    (mode.value !== 'favorites' || c.favorite)
+    (mode.value !== 'favorites' || c.favorite) &&
+    (mode.value !== 'trade' || c.trade)
   );
 
   const added = (a, b) => (a.createdAt.localeCompare(b.createdAt)) || (order.value.get(a.id) - order.value.get(b.id));
@@ -71,7 +74,7 @@ const visible = computed(() => {
 });
 
 const total = computed(() => valueOf(visible.value));
-const isFiltered = computed(() => !!query.value.trim() || !!year.value || mode.value === 'favorites');
+const isFiltered = computed(() => !!query.value.trim() || !!year.value || mode.value === 'favorites' || mode.value === 'trade');
 
 // вкладка «По годам»: группы по году модели, новые сверху
 const groups = computed(() => {
@@ -141,6 +144,7 @@ const groups = computed(() => {
       <div v-if="!visible.length" key="empty" class="empty">
         <PackageOpen />
         <p v-if="mode === 'favorites' && !query.trim() && !year">Избранных пока нет — нажмите ★ на карточке</p>
+        <p v-else-if="mode === 'trade' && !query.trim() && !year">Список на обмен пуст — нажмите «+» или отметьте машинку в её карточке</p>
         <p v-else-if="isFiltered">Ничего не найдено</p>
         <p v-else>В гараже пусто — нажмите «+», чтобы добавить первую машинку</p>
       </div>
@@ -174,8 +178,8 @@ const groups = computed(() => {
 .segmented {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  max-width: 520px;
+  grid-template-columns: repeat(4, 1fr);
+  max-width: 620px;
   padding: 4px;
   margin-bottom: 12px;
   border-radius: 14px;
@@ -187,7 +191,7 @@ const groups = computed(() => {
   top: 4px;
   bottom: 4px;
   left: 4px;
-  width: calc((100% - 8px) / 3);
+  width: calc((100% - 8px) / 4);
   border-radius: 11px;
   background: linear-gradient(135deg, var(--accent), var(--accent-hot));
   transition: transform .3s var(--ease);
@@ -198,8 +202,10 @@ const groups = computed(() => {
   border: none;
   background: transparent;
   color: var(--muted);
+  padding: 0 2px;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 13px;
+  white-space: nowrap;
   transition: color .25s;
 }
 .segmented button.active { color: var(--on-accent); }

@@ -2,7 +2,7 @@
 // Карточка в гараже: нажатие — просмотр; снизу кнопки −/+ (одинаковые машинки), «в избранное» и «изменить».
 // Избранная карточка — с радужной рамкой и бликом по фото.
 import { computed } from 'vue';
-import { Images, Star, Pencil, Plus, Minus } from 'lucide-vue-next';
+import { Images, Star, Pencil, Plus, Minus, ArrowLeftRight } from 'lucide-vue-next';
 import { imageUrl, toggleFavorite, changeQuantity, brandOf } from '../collection.js';
 import { openSheet } from '../composables/sheets.js';
 import { toast } from '../composables/toast.js';
@@ -24,6 +24,7 @@ function onFavorite() {
     <button class="card-main" @click="openSheet('car', { carId: car.id })">
       <div class="card-photo" :class="{ 'holo-sheen': car.favorite }">
         <img :src="cover" :alt="car.name || 'Машинка'" loading="lazy" />
+        <span v-if="car.trade" class="card-trade" title="В списке на обмен"><ArrowLeftRight /></span>
         <span v-if="car.images.length > 1" class="card-count"><Images />{{ car.images.length }}</span>
       </div>
       <div class="card-body">
@@ -113,6 +114,20 @@ function onFavorite() {
   font-weight: 700;
 }
 .card-count svg { width: 13px; height: 13px; }
+.card-trade {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 8px;
+  background: var(--cyan);
+  color: #06181a;
+}
+.card-trade svg { width: 14px; height: 14px; }
 
 .card-body { display: grid; gap: 8px; padding: 10px 12px 10px; }
 .card-body h3 {

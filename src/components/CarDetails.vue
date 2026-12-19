@@ -1,8 +1,9 @@
 <script setup>
 // Просмотр машинки: фото листаются пальцем (на ПК — стрелками), детали, кнопки «Изменить» и «Удалить»
 import { ref, computed } from 'vue';
-import { ChevronLeft, ChevronRight, Pencil, Trash2, Star, Plus, Minus } from 'lucide-vue-next';
-import { collection, imageUrl, toggleFavorite, changeQuantity, brandOf } from '../collection.js';
+import { ChevronLeft, ChevronRight, Pencil, Trash2, Star, Plus, Minus, ArrowLeftRight } from 'lucide-vue-next';
+import { collection, imageUrl, toggleFavorite, changeQuantity, brandOf, setTrade } from '../collection.js';
+import { toast } from '../composables/toast.js';
 import { openSheet } from '../composables/sheets.js';
 import { formatPrice, formatDate, PLACEHOLDER_IMAGE } from '../composables/format.js';
 
@@ -13,6 +14,11 @@ const photos = computed(() => car.value?.images.length ? car.value.images.map(im
 
 const track = ref(null);
 const current = ref(0);
+
+function onTrade() {
+  setTrade(car.value, !car.value.trade);
+  toast(car.value.trade ? 'Добавлена в список на обмен' : 'Убрана из списка на обмен');
+}
 
 function onScroll() {
   const el = track.value;
@@ -71,6 +77,10 @@ function go(i) {
       <div><dt>Стоимость всех</dt><dd>{{ formatPrice(car.price === null ? null : car.price * car.quantity) }}</dd></div>
     </dl>
 
+    <button class="btn trade-btn" :class="{ on: car.trade }" :aria-pressed="car.trade" @click="onTrade">
+      <ArrowLeftRight />{{ car.trade ? 'В списке на обмен — убрать' : 'В список на обмен' }}
+    </button>
+
     <div class="actions">
       <button class="btn btn-primary" @click="openSheet('form', { carId: car.id })"><Pencil />Изменить</button>
       <button class="btn btn-danger" @click="openSheet('delete', { carId: car.id })"><Trash2 />Удалить</button>
@@ -80,6 +90,7 @@ function go(i) {
 
 <style scoped>
 .details { display: grid; gap: 16px; }
+.trade-btn.on { color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(0, 240, 255, .45); }
 
 .gallery { position: relative; margin: 0 -8px; border-radius: 18px; }
 .gallery-track {

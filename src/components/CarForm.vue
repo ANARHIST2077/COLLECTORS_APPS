@@ -2,9 +2,12 @@
 // Добавление и редактирование машинки. Порядок фото меняется перетаскиванием — мышью и пальцем.
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import Sortable from 'sortablejs';
-import { ImagePlus, X, Sparkles } from 'lucide-vue-next';
+import { Capacitor } from '@capacitor/core';
+import { ImagePlus, Camera, X, Sparkles } from 'lucide-vue-next';
 import { safeParseInt, normalizeQuantity } from '../core/car.js';
-import { collection, addCar, updateCar, addBrand, filesToImages, imageUrl } from '../collection.js';
+import { collection, addCar, updateCar, addBrand, filesToImages, imageUrl, setTrade } from '../collection.js';
+import { findDuplicate } from '../recognize.js';
+import { garageMode } from '../composables/garage.js';
 import { closeSheet } from '../composables/sheets.js';
 import { toast } from '../composables/toast.js';
 
@@ -17,6 +20,8 @@ const props = defineProps({
 const car = computed(() => props.carId ? collection.cars.find(c => c.id === props.carId) : null);
 const draft = props.draft;
 const recognized = !!draft?.name;
+// Новая машинка, добавленная на вкладке «На обмен», сразу попадает в этот список
+const forTrade = !props.carId && garageMode.value === 'trade';
 
 // Производитель, которого ещё нет в списке: заводится при сохранении карточки
 const NEW_BRAND = '__new__';
@@ -33,7 +38,23 @@ const form = reactive({
 });
 const images = ref([...(source.images ?? [])]);
 const loadingPhotos = ref(false);
+// На телефоне — отдельная плитка «Камера»; на ПК камеры нет, там только выбор файлов
+const isAndroid = Capacitor.getPlatform() === 'android';
 const nameError = ref(false);
+
+// Распознавание дало и фото из Google, и снимок пользователя — обложку выбирает пользователь.
+// Выбор пропадает, если одно из двух фото убрали из карточки.
+const coverOptions = draft?.photoFound && draft.images?.length >= 2
+  ? [{ img: draft.images[0], label: 'Фото из Google' }, { img: draft.images[1], label: 'Ваш снимок' }]
+  : [];
+const coverChoices = computed(() => coverOptions.filter(o => images.value.includes(o.img)));
+
+function setCover(img) {
+  const i = images.value.indexOf(img);
+  if (i <= 0) return;
+  images.value.splice(i, 1);
+  images.value.unshift(img);
+}
 
 async function onFiles(e) {
   const files = [...e.target.files];
@@ -69,10 +90,21 @@ function save() {
     quantity: normalizeQuantity(form.quantity),
     brandId: collection.brands.some(b => b.id === form.brandId) ? form.brandId : null
   };
+  if (forTrade) {
+    // Такая уже есть в гараже — вторую карточку не заводим, отмечаем существующую
+    const existing = draft?.forceNew ? null : findDuplicate(name, fields.brandId);
+    if (existing) {
+      setTrade(existing, true);
+      closeSheet();
+      toast(`«${existing.name}» уже есть в гараже — добавлена в список на обмен`);
+      return;
+    }
+    fields.trade = true;
+  }
   if (car.value) updateCar(car.value, fields, [...images.value]);
   else addCar(fields, [...images.value]);
   closeSheet();
-  toast(car.value ? 'Изменения сохранены' : 'Машинка добавлена');
+  toast(car.value ? 'Изменения сохранены' : forTrade ? 'Машинка добавлена в гараж и в список на обмен' : 'Машинка добавлена');
 }
 
 // ====== Перетаскивание фото ======
@@ -104,7 +136,7 @@ onBeforeUnmount(() => sortable?.destroy());
 
 <template>
   <form class="car-form" @submit.prevent="save">
-    <h2>{{ car ? 'Изменить машинку' : recognized ? 'Найдено по фото' : 'Новая машинка' }}</h2>
+    <h2>{{ car ? 'Изменить машинку' : recognized ? 'Найдено по фото' : forTrade ? 'Машинка на обмен' : 'Новая машинка' }}</h2>
 
     <div v-if="recognized" class="found-note" :class="{ unsure: draft.confidence === 'low' }">
       <Sparkles />
@@ -112,6 +144,24 @@ onBeforeUnmount(() => sortable?.destroy());
         {{ draft.confidence === 'low' ? 'Поисковик не уверен в ответе — проверьте данные внимательно.' : 'Проверьте данные и поправьте, если что-то не так.' }}
         <template v-if="!draft.photoFound"> Фото модели найти не удалось — пока стоит ваш снимок.</template>
       </span>
+    </div>
+
+    <div v-if="coverChoices.length === 2" class="field">
+      <span>Обложка карточки</span>
+      <div class="cover-choice">
+        <button
+          v-for="o in coverChoices"
+          :key="o.img"
+          type="button"
+          class="cover-option"
+          :class="{ active: images[0] === o.img }"
+          :aria-pressed="images[0] === o.img"
+          @click="setCover(o.img)"
+        >
+          <img :src="imageUrl(o.img)" alt="" />
+          <span>{{ o.label }}</span>
+        </button>
+      </div>
     </div>
 
     <label class="field">
@@ -167,9 +217,13 @@ onBeforeUnmount(() => sortable?.destroy());
           <span v-if="i === 0" class="photo-cover">Обложка</span>
           <button type="button" class="photo-remove" aria-label="Убрать фото" @click="removePhoto(i)"><X /></button>
         </div>
+        <label v-if="isAndroid && !loadingPhotos" class="photo-add">
+          <Camera /><span>Камера</span>
+          <input type="file" accept="image/*" capture="environment" hidden @change="onFiles" />
+        </label>
         <label class="photo-add" :class="{ busy: loadingPhotos }">
           <span v-if="loadingPhotos" class="spinner"></span>
-          <template v-else><ImagePlus /><span>Добавить</span></template>
+          <template v-else><ImagePlus /><span>{{ isAndroid ? 'Галерея' : 'Добавить' }}</span></template>
           <input type="file" accept="image/*" multiple hidden @change="onFiles" />
         </label>
       </div>
@@ -211,6 +265,24 @@ h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 24px; text-tr
 }
 .select option { background: var(--surface-2); }
 em { font-style: normal; color: var(--faint); font-weight: 500; }
+
+.cover-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cover-option {
+  display: grid;
+  gap: 6px;
+  padding: 6px 6px 8px;
+  border: 2px solid var(--surface-3);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .2s, color .2s;
+}
+.cover-option img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 9px; }
+.cover-option.active { border-color: var(--accent); color: var(--text); }
 
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
 .photo, .photo-add {
